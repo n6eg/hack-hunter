@@ -32,7 +32,7 @@ export function AppLayout() {
     <div className="app-shell">
       <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark"><img src="/hh-logo.png" alt="Hack Hunter" /></div>
+          <div className="brand-mark"><img src={`${import.meta.env.BASE_URL}hh-logo.png`} alt="Hack Hunter" /></div>
           <div className="brand-name">
             hack <span>hunter</span>
             <small>pure hunter</small>

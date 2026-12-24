@@ -48,7 +48,7 @@ export function DownloadLandingPage() {
       <div style={{ width: '100%', maxWidth: 620 }}>
         <div style={{ textAlign: 'center', marginBottom: 26 }}>
           <div style={{ width: 76, height: 76, margin: '0 auto 16px', borderRadius: '50%', background: 'rgba(45,212,168,0.12)', border: '1px solid rgba(45,212,168,0.34)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-            <img src="/hh-logo.png" alt="Hack Hunter" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={`${import.meta.env.BASE_URL}hh-logo.png`} alt="Hack Hunter" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
           <h1 style={{ margin: 0, fontSize: 34, fontWeight: 800 }}>Hack <span style={{ color: '#5eead4' }}>Hunter</span></h1>
           <p style={{ margin: '8px 0 0', color: '#95a7b5' }}>صفحة التحميل الخاصة بجلسة الفحص</p>

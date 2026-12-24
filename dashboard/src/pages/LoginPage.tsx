@@ -39,7 +39,7 @@ export function LoginPage() {
       <div style={{ width: '100%', maxWidth: 430, animation: 'pageIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both' }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
           <img
-            src="/hh-logo.png"
+            src={`${import.meta.env.BASE_URL}hh-logo.png`}
             alt="Hack Hunter"
             style={{
               width: 82,
