@@ -6,8 +6,8 @@ import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
   const { admin, login, loading } = useAuth();
-  const [email, setEmail] = useState('admin@hackhunter.local');
-  const [password, setPassword] = useState('ChangeMe!123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -92,7 +92,7 @@ export function LoginPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@hackhunter.local"
+                  placeholder="example@domain.com"
                   style={{ paddingRight: 40 }}
                   autoComplete="username"
                   required
@@ -137,7 +137,7 @@ export function LoginPage() {
             gap: 8,
           }}>
             <ShieldCheck size={14} style={{ flexShrink: 0, color: 'var(--red-strong)' }} />
-            <span>بيانات الدخول الافتراضية محفوظة في <span className="mono">backend/.env</span></span>
+            <span>الدخول مخصص للمشرفين المصرّح لهم فقط.</span>
           </div>
         </div>
 
