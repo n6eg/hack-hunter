@@ -233,8 +233,34 @@ def is_archive_encrypted(file_path):
     return False, None
 
 
+# Compiled word-boundary patterns so short tokens like "esp", "mod", "lua"
+# do NOT falsely match "desktop", "response", "module", "mode", "evaluate", etc.
+CONTENT_CHEAT_SIGNATURES = [
+    "setplayerinvincible", "setentityinvincible", "setpedinfiniteammo",
+    "setpedinfiniteammoclip", "setweapondamagemodifier", "setplayerweapondamagemodifier",
+    "setsuperjumpthisframe", "setpedmoverateoverride", "setrunsprintmultiplierforplayer",
+    "setswimmultiplierforplayer", "setentityvisible", "setentitycollision",
+    "setentitycoords", "explosiveammo", "electricammo", "silentaim",
+    "magicbullet", "triggerbot", "norecoil", "nospread", "wallbang", "aimbot",
+    "eulen", "redengine", "susano", "skript", "tzproject", "hxsoftwares",
+    "desudo", "ezilax", "gosth", "manualmapper", "kdmapper", "lua executor",
+]
+
+GENERIC_NOISE_WORDS = {
+    "mod", "menu", "config", "lua", "engine", "weapon", "damage",
+    "stamina", "radar", "pulse", "absolute", "falcon", "midnight",
+    "loader", "crack", "inject", "hitbox", "recoil", "firerate",
+    "teleport", "invisible",
+}
+
+_KW_PATTERNS = [
+    (kw, re.compile(r"(?<![a-z0-9])" + re.escape(kw) + r"(?![a-z0-9])", re.IGNORECASE))
+    for kw in SUSPICIOUS_KEYWORDS
+]
+
+
 def scan_text_content(file_path):
-    """Inspect small text/script/config files for known cheat signatures."""
+    """Inspect small text/script/config files for known cheat signatures & FiveM natives."""
     try:
         if os.path.getsize(file_path) > 1024 * 1024 * 1.5:
             return []
@@ -242,9 +268,9 @@ def scan_text_content(file_path):
             raw = f.read(1024 * 1024)
         text = raw.decode("utf-8", errors="ignore").lower()
         hits = []
-        for kw in HIGH_RISK_KEYWORDS:
-            if kw in text:
-                hits.append(kw)
+        for sig in CONTENT_CHEAT_SIGNATURES:
+            if sig in text:
+                hits.append(sig)
                 if len(hits) >= 6:
                     break
         return hits
@@ -288,12 +314,12 @@ def collect_device_info():
 
 
 def match_keywords(text):
-    low = (text or "").lower()
-    if not low:
+    """Accurate word-boundary matching to eliminate substring false positives."""
+    if not text:
         return []
     hits = []
-    for kw in SUSPICIOUS_KEYWORDS:
-        if kw in low:
+    for kw, pat in _KW_PATTERNS:
+        if pat.search(text):
             hits.append(kw)
             if len(hits) >= 8:
                 break
@@ -589,17 +615,17 @@ def deep_walk_roots(roots, module_code, cb, cancel_fn, max_files=25000, inspect_
                         })
                         continue
 
-                # 2. Filename/path keyword matching
-                hits = match_keywords(full)
-                # Reduce false positives on generic words outside FiveM
-                is_fivem = ("fivem" in full.lower() or "citizen" in full.lower() or "plugins" in full.lower())
+                # 2. Accurate filename/path keyword matching (exclude generic noise words unless paired)
+                hits = match_keywords(name) + [k for k in match_keywords(os.path.basename(base)) if k not in GENERIC_NOISE_WORDS]
+                hits = list(dict.fromkeys(hits))
                 strong_hits = [k for k in hits if k in HIGH_RISK_KEYWORDS]
+                specific_hits = [k for k in hits if k not in GENERIC_NOISE_WORDS]
                 content_hits = []
                 if inspect_content and ext in CONTENT_SCAN_EXTS and not strong_hits:
                     content_hits = scan_text_content(full)
 
-                if strong_hits or content_hits or (hits and is_fivem):
-                    all_hits = list(dict.fromkeys(strong_hits + content_hits + hits))
+                if strong_hits or content_hits or (len(specific_hits) >= 2):
+                    all_hits = list(dict.fromkeys(strong_hits + content_hits + specific_hits))
                     sev = "critical" if (content_hits and ext in {".lua", ".meta"}) else (kw_severity(all_hits))
                     findings.append({
                         "severity": sev,
@@ -608,7 +634,7 @@ def deep_walk_roots(roots, module_code, cb, cancel_fn, max_files=25000, inspect_
                         "description": (
                             f"تم رصد توقيعات مشبوهة داخل محتوى الملف: {', '.join(content_hits[:6])}"
                             if content_hits
-                            else f"تطابق مؤشرات في اسم أو مسار الملف: {', '.join(all_hits[:6])}"
+                            else f"تطابق مؤشرات دقيقة في اسم أو مسار الملف: {', '.join(all_hits[:6])}"
                         ),
                         "evidence": {
                             "path": full, "fileName": name, "extension": ext,
@@ -1247,6 +1273,16 @@ class HackHunterApp(ctk.CTk):
                     self.scan_bar.set(max(0.0, min(1.0, self.display_progress / 100.0)))
         self.after(25, self._animate_ring)
 
+    def _wait_then_show_done(self):
+        if self.display_progress < 99.4:
+            self.after(40, self._wait_then_show_done)
+            return
+        self.display_progress = 100.0
+        self._draw_ring(100)
+        if hasattr(self, "scan_bar"):
+            self.scan_bar.set(1.0)
+        self.after(380, lambda: self._show_step(3))
+
     def _tick_timer(self):
         if not self.scan_running:
             return
@@ -1341,7 +1377,9 @@ class HackHunterApp(ctk.CTk):
                     self.target_progress = 100.0
                     elapsed = int(time.time() - (self.start_time or time.time()))
                     self.done_meta.configure(text=f"SCAN ID: {self.scan_id}   |   FILES: {self.files_checked:,}   |   TIME: {elapsed // 60:02d}:{elapsed % 60:02d}")
-                    self.after(420, lambda: self._show_step(3))
+                    self.scan_sub.configure(text="اكتمل الفحص — جاري تجهيز التقرير النهائي...")
+                    self._update_stage_pills(3)
+                    self._wait_then_show_done()
                 elif kind == "cancelled":
                     self.scan_running = False
                     self._show_step(0)
