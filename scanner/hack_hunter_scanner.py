@@ -769,6 +769,7 @@ class HackHunterApp(ctk.CTk):
         self.device_info = collect_device_info()
 
         self.license_var = ctk.StringVar(value="")
+        self.key_visible = False
         self.consent_var = ctk.BooleanVar(value=False)
         self.status_text = ctk.StringVar(value="بانتظار إدخال رمز الجلسة")
         self.scan_id = "—"
@@ -902,18 +903,120 @@ class HackHunterApp(ctk.CTk):
         # Right key input card
         card = ctk.CTkFrame(frame, fg_color=PAL["card"], corner_radius=14, border_width=1, border_color=PAL["border"])
         card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
-        ctk.CTkLabel(card, text="جلسة التفتيش", font=("Segoe UI", 22, "bold"), text_color=PAL["text"], anchor="e").pack(fill="x", padx=26, pady=(32, 4))
-        ctk.CTkLabel(card, text="أدخل رمز الجلسة (License Key) الذي استلمته من المشرف.", font=("Segoe UI", 12), text_color=PAL["muted"], anchor="e").pack(fill="x", padx=26, pady=(0, 22))
+        ctk.CTkLabel(card, text="جلسة التفتيش", font=("Segoe UI", 22, "bold"), text_color=PAL["text"], anchor="e").pack(fill="x", padx=26, pady=(28, 4))
+        ctk.CTkLabel(card, text="أدخل أو الصق رمز الجلسة (License Key) الذي استلمته من المشرف.", font=("Segoe UI", 12), text_color=PAL["muted"], anchor="e").pack(fill="x", padx=26, pady=(0, 20))
         ctk.CTkLabel(card, text="رمز التفتيش", font=("Segoe UI", 12, "bold"), text_color=PAL["muted"], anchor="e").pack(fill="x", padx=26, pady=(0, 6))
+
+        key_row = ctk.CTkFrame(card, fg_color="transparent")
+        key_row.pack(fill="x", padx=26)
+
         self.key_entry = ctk.CTkEntry(
-            card, textvariable=self.license_var, show="•", height=44,
+            key_row, textvariable=self.license_var, show="•", height=44,
             fg_color=PAL["surface"], border_color=PAL["border_hi"], border_width=1,
             text_color=PAL["text"], font=("Consolas", 14), corner_radius=10, justify="center",
+            placeholder_text="HH-XXXX-XXXX-XXXX",
         )
-        self.key_entry.pack(fill="x", padx=26)
+        self.key_entry.pack(side="right", fill="x", expand=True)
+
+        # Fix Ctrl+V / Ctrl+C / Ctrl+X / Ctrl+A on Arabic & English keyboard layouts
+        self.key_entry.bind("<Control-KeyPress>", self._on_entry_ctrl)
+        self.key_entry.bind("<Return>", lambda _e: self._verify_key())
+        self.key_entry.bind("<Button-3>", self._show_entry_menu)
+        try:
+            self.key_entry._entry.bind("<Control-KeyPress>", self._on_entry_ctrl)
+            self.key_entry._entry.bind("<Button-3>", self._show_entry_menu)
+            self.key_entry._entry.bind("<Return>", lambda _e: self._verify_key())
+        except Exception:
+            pass
+
+        # Action buttons next to input: Paste + Show/Hide
+        btn_row = ctk.CTkFrame(card, fg_color="transparent")
+        btn_row.pack(fill="x", padx=26, pady=(10, 0))
+        ctk.CTkButton(
+            btn_row, text="لصق الرمز", fg_color=PAL["accent_soft"], hover_color=PAL["card_hi"],
+            text_color=PAL["accent"], border_width=1, border_color=PAL["border_hi"],
+            font=("Segoe UI", 12, "bold"), corner_radius=8, height=32, width=104,
+            command=self._paste_license,
+        ).pack(side="right")
+
+        self.btn_toggle_key = ctk.CTkButton(
+            btn_row, text="إظهار", fg_color=PAL["surface"], hover_color=PAL["card_hi"],
+            text_color=PAL["muted"], border_width=1, border_color=PAL["border"],
+            font=("Segoe UI", 12), corner_radius=8, height=32, width=78,
+            command=self._toggle_key_visibility,
+        )
+        self.btn_toggle_key.pack(side="right", padx=(0, 8))
+
+        ctk.CTkButton(
+            btn_row, text="مسح", fg_color="transparent", hover_color=PAL["card_hi"],
+            text_color=PAL["dim"], font=("Segoe UI", 12), corner_radius=8, height=32, width=60,
+            command=lambda: (self.license_var.set(""), self.session_err.configure(text="")),
+        ).pack(side="right", padx=(0, 4))
+
+        self.entry_menu = tk.Menu(self, tearoff=0, bg=PAL["card"], fg=PAL["text"], activebackground=PAL["accent"], activeforeground=PAL["accent_text"], bd=0)
+        self.entry_menu.add_command(label="لصق (Paste)", command=self._paste_license)
+        self.entry_menu.add_command(label="نسخ (Copy)", command=self._copy_license)
+        self.entry_menu.add_command(label="تحديد الكل", command=self._select_all_license)
+        self.entry_menu.add_separator()
+        self.entry_menu.add_command(label="مسح", command=lambda: self.license_var.set(""))
+
         self.session_err = ctk.CTkLabel(card, text="", font=("Segoe UI", 12), text_color=PAL["err"], anchor="e")
         self.session_err.pack(fill="x", padx=26, pady=(10, 0))
         return frame
+
+    def _on_entry_ctrl(self, event):
+        code = getattr(event, "keycode", 0)
+        if code == 86:  # Ctrl+V (works even with Arabic layout)
+            self._paste_license()
+            return "break"
+        if code == 67:  # Ctrl+C
+            self._copy_license()
+            return "break"
+        if code == 65:  # Ctrl+A
+            self._select_all_license()
+            return "break"
+        if code == 88:  # Ctrl+X
+            self._copy_license()
+            self.license_var.set("")
+            return "break"
+        return None
+
+    def _paste_license(self):
+        try:
+            text = self.clipboard_get().strip()
+            if text:
+                self.license_var.set(text)
+                self.session_err.configure(text="")
+                try:
+                    self.key_entry._entry.icursor("end")
+                except Exception:
+                    pass
+        except Exception:
+            self.session_err.configure(text="الحافظة فارغة أو تعذّر قراءتها.")
+
+    def _copy_license(self):
+        val = self.license_var.get()
+        if val:
+            self.clipboard_clear()
+            self.clipboard_append(val)
+
+    def _select_all_license(self):
+        try:
+            self.key_entry._entry.select_range(0, "end")
+            self.key_entry._entry.icursor("end")
+        except Exception:
+            pass
+
+    def _toggle_key_visibility(self):
+        self.key_visible = not self.key_visible
+        self.key_entry.configure(show="" if self.key_visible else "•")
+        self.btn_toggle_key.configure(text="إخفاء" if self.key_visible else "إظهار")
+
+    def _show_entry_menu(self, event):
+        try:
+            self.entry_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.entry_menu.grab_release()
 
     def _build_step_scope(self):
         frame = ctk.CTkFrame(self.content, fg_color="transparent")
@@ -964,8 +1067,17 @@ class HackHunterApp(ctk.CTk):
         self.scan_sub = ctk.CTkLabel(info, text="تهيئة محرك الفحص العميق...", font=("Segoe UI", 13), text_color=PAL["muted"], anchor="e")
         self.scan_sub.pack(fill="x", pady=(6, 16))
 
+        self.scan_bar = ctk.CTkProgressBar(
+            info, height=8, corner_radius=4,
+            fg_color=PAL["surface"], progress_color=PAL["accent"],
+        )
+        self.scan_bar.pack(fill="x", pady=(0, 14))
+        self.scan_bar.set(0)
+
         pills = ctk.CTkFrame(info, fg_color="transparent")
         pills.pack(anchor="e")
+        self.pill_mod = ctk.CTkLabel(pills, text=f"0 / {len(MODULES)}", fg_color=PAL["accent_soft"], corner_radius=8, font=("Consolas", 12, "bold"), text_color=PAL["accent"], padx=12, pady=6)
+        self.pill_mod.pack(side="right", padx=(8, 0))
         self.pill_files = ctk.CTkLabel(pills, text="0 ملف / عنصر", fg_color=PAL["surface"], corner_radius=8, font=("Consolas", 12), text_color=PAL["text"], padx=14, pady=6)
         self.pill_files.pack(side="right", padx=(8, 0))
         self.pill_time = ctk.CTkLabel(pills, text="00:00", fg_color=PAL["surface"], corner_radius=8, font=("Consolas", 12), text_color=PAL["text"], padx=14, pady=6)
@@ -1126,10 +1238,14 @@ class HackHunterApp(ctk.CTk):
             if abs(diff) > 0.08:
                 self.display_progress += diff * 0.18
                 self._draw_ring(self.display_progress)
+                if hasattr(self, "scan_bar"):
+                    self.scan_bar.set(max(0.0, min(1.0, self.display_progress / 100.0)))
             elif self.display_progress != self.target_progress:
                 self.display_progress = self.target_progress
                 self._draw_ring(self.display_progress)
-        self.after(30, self._animate_ring)
+                if hasattr(self, "scan_bar"):
+                    self.scan_bar.set(max(0.0, min(1.0, self.display_progress / 100.0)))
+        self.after(25, self._animate_ring)
 
     def _tick_timer(self):
         if not self.scan_running:
@@ -1202,6 +1318,8 @@ class HackHunterApp(ctk.CTk):
                     idx, total, label, stage = val
                     self.current_mod_idx = idx
                     self.scan_sub.configure(text=label)
+                    if hasattr(self, "pill_mod"):
+                        self.pill_mod.configure(text=f"{idx + 1} / {total}")
                     self._update_stage_pills(stage)
                     base_pct = (idx / total) * 95.0
                     if base_pct > self.target_progress:
