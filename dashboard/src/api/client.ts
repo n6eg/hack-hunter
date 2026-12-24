@@ -72,8 +72,11 @@ export const api = {
   getScannerZipDownloadUrl: () => `${API_BASE}/api/download/scanner/zip`,
   getPrivateScannerDownloadUrl: (scan: Pick<Scan, 'id' | 'downloadToken'>) =>
     scan.downloadToken ? `${API_BASE}/api/download/scanner/${encodeURIComponent(scan.id)}/${encodeURIComponent(scan.downloadToken)}` : '',
-  getLandingUrl: (scan: Pick<Scan, 'id' | 'downloadToken'>) =>
-    scan.downloadToken ? `${window.location.origin}/d/${encodeURIComponent(scan.id)}/${encodeURIComponent(scan.downloadToken)}` : '',
+  getLandingUrl: (scan: Pick<Scan, 'id' | 'downloadToken'>) => {
+    if (!scan.downloadToken) return '';
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+    return `${window.location.origin}${base}/d/${encodeURIComponent(scan.id)}/${encodeURIComponent(scan.downloadToken)}`;
+  },
   getPublicScan: (scanId: string, token: string) =>
     request<{ scan: { id: string; discordUsername: string; status: string; expiresAt: string; createdAt: string } }>(`/api/public/scan/${encodeURIComponent(scanId)}/${encodeURIComponent(token)}`),
   validatePublicDownload: (scanId: string, token: string, licenseKey: string) =>
