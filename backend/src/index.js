@@ -132,8 +132,12 @@ async function main() {
 
   // Generic EXE download (no embedded key) - still requires license in app
   app.get('/api/download/scanner', (req, res) => {
-    const file = path.resolve(__dirname, '..', 'data', 'downloads', 'HackHunter-Scanner.exe');
-    if (!fs.existsSync(file)) return res.status(404).json({ error: 'ملف الفاحص غير موجود.' });
+    const candidates = [
+      path.resolve(__dirname, '..', 'assets', 'HackHunter-Scanner.exe'),
+      path.resolve(__dirname, '..', 'data', 'downloads', 'HackHunter-Scanner.exe'),
+    ];
+    const file = candidates.find((p) => fs.existsSync(p));
+    if (!file) return res.status(404).json({ error: 'ملف الفاحص غير موجود.' });
     res.download(file, 'HackHunter-Scanner.exe');
   });
 
@@ -157,8 +161,12 @@ async function main() {
     if (fresh.status === 'revoked') return res.status(400).json({ error: 'تم إلغاء هذه الجلسة.' });
     if (fresh.status === 'expired') return res.status(400).json({ error: 'انتهت صلاحية هذه الجلسة.' });
 
-    const baseExe = path.resolve(__dirname, '..', 'data', 'downloads', 'HackHunter-Scanner.exe');
-    if (!fs.existsSync(baseExe)) return res.status(404).json({ error: 'ملف الفاحص غير موجود.' });
+    const candidates = [
+      path.resolve(__dirname, '..', 'assets', 'HackHunter-Scanner.exe'),
+      path.resolve(__dirname, '..', 'data', 'downloads', 'HackHunter-Scanner.exe'),
+    ];
+    const baseExe = candidates.find((p) => fs.existsSync(p));
+    if (!baseExe) return res.status(404).json({ error: 'ملف الفاحص غير موجود.' });
 
     const serverUrl = `${req.protocol}://${req.get('host')}`;
     const payload = buildScannerPayload(baseExe, fresh, serverUrl);

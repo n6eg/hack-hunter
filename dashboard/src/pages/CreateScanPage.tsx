@@ -23,7 +23,7 @@ export function CreateScanPage() {
     try {
       const res = await api.createScan({ discordUsername: discordUsername.trim(), discordUserId: discordUserId.trim(), ttlMinutes, notes: notes.trim() || undefined });
       setCreated(res.scan);
-      const url = (res as any).download?.landingUrl || api.getLandingUrl(res.scan);
+      const url = api.getLandingUrl(res.scan) || (res as any).download?.landingUrl || '';
       setLandingUrl(url);
       toast.push('success', 'تم إنشاء جلسة الفحص والرابط الخاص.');
     } catch (err: any) {
@@ -101,8 +101,17 @@ export function CreateScanPage() {
               <div>
                 <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}><Link2 size={12} style={{ verticalAlign: 'middle' }} /> رابط صفحة التحميل الخاصة</div>
                 <div className="row-between" style={{ gap: 8, padding: '10px 12px', background: 'var(--bg-elev-2)', border: '1px solid var(--border)', borderRadius: 10 }}>
-                  <span className="mono" style={{ fontSize: 11, direction: 'ltr', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{landingUrl}</span>
-                  <button className="btn btn-ghost btn-sm" onClick={() => copy(landingUrl, 'رابط التحميل')}><Copy size={14} /></button>
+                  <a
+                    href={landingUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mono"
+                    style={{ fontSize: 11.5, direction: 'ltr', color: '#38bdf8', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}
+                    title="اضغط لفتح رابط التحميل"
+                  >
+                    {landingUrl}
+                  </a>
+                  <button className="btn btn-ghost btn-sm" onClick={() => copy(landingUrl, 'رابط التحميل')} title="نسخ الرابط"><Copy size={14} /></button>
                 </div>
               </div>
               <div className="row" style={{ gap: 14, flexWrap: 'wrap', color: 'var(--text-muted)', fontSize: 12 }}>

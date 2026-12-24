@@ -205,7 +205,22 @@ export function ScanDetailPage() {
             <MetaRow icon={<Hash size={14} />} label="رقم الفحص" value={scan.id} mono onCopy={() => copy(scan.id, 'رقم الفحص')} />
             <MetaRow icon={<KeyRound size={14} />} label="مفتاح الترخيص" value={scan.licenseKey} mono onCopy={() => copy(scan.licenseKey, 'مفتاح الترخيص')} />
             {scan.downloadToken && (
-              <MetaRow icon={<Link2 size={14} />} label="رابط صفحة التحميل" value={api.getLandingUrl(scan)} mono onCopy={() => copy(api.getLandingUrl(scan), 'رابط التحميل')} />
+              <div style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                <div className="row" style={{ gap: 6, color: 'var(--text-muted)', fontSize: 12, marginBottom: 4 }}><Link2 size={14} /> رابط صفحة التحميل</div>
+                <div className="row-between" style={{ gap: 8 }}>
+                  <a
+                    href={api.getLandingUrl(scan)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mono"
+                    style={{ fontSize: 11.5, direction: 'ltr', color: '#38bdf8', textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}
+                    title="اضغط لفتح رابط التحميل"
+                  >
+                    {api.getLandingUrl(scan)}
+                  </a>
+                  <button className="btn btn-ghost btn-sm" onClick={() => copy(api.getLandingUrl(scan), 'رابط التحميل')} title="نسخ الرابط"><Copy size={14} /></button>
+                </div>
+              </div>
             )}
             <MetaRow icon={<User size={14} />} label="مستخدم ديسكورد" value={scan.discordUsername} sub={scan.discordUserId} />
             <MetaRow icon={<Clock size={14} />} label="تاريخ الإنشاء" value={formatDate(scan.createdAt)} />
