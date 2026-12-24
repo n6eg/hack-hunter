@@ -47,6 +47,7 @@ SUSPICIOUS_KEYWORDS = [
     "desudo", "ezilax", "gosth", "manualmapper", "kdmapper", "xenos",
     "processhacker", "systeminformer", "dopamine", "luxury", "phoenix",
     "impulse", "hydro", "bobmenu", "modmenu", "mod menu", "lua executor",
+    "unknowncheats", "mpgh", "guidedhacking", "cheatengine",
 ]
 
 HIGH_RISK_KEYWORDS = {
@@ -56,6 +57,7 @@ HIGH_RISK_KEYWORDS = {
     "magicbullet", "magic bullet", "injector", "executor", "bypass", "spoofer",
     "crack", "wallhack", "esp", "cheat", "processhacker", "systeminformer",
     "godmode", "semigodmode", "noclip", "speedhack", "explosiveammo",
+    "unknowncheats", "mpgh", "guidedhacking", "cheatengine",
 }
 
 SUSPICIOUS_EXTS = {
@@ -675,26 +677,94 @@ def mod_fivem_forensics(cb, cancel_fn):
     return deep_walk_roots(roots, "FIVEM_SUSPECT_ARTIFACT", cb, cancel_fn, max_files=35000, inspect_content=True)
 
 
+def extract_lnk_target_paths(lnk_path):
+    """Read-only extraction of embedded Windows paths from a .lnk shortcut file."""
+    paths = []
+    try:
+        with open(lnk_path, "rb") as f:
+            data = f.read(65536)
+        # ASCII paths like C:\Users\...\file.ext
+        for m in re.findall(rb"[A-Za-z]:\\[^\x00-\x1f\"<>|]{3,240}", data):
+            s = m.decode("latin-1", errors="ignore").strip()
+            if s not in paths:
+                paths.append(s)
+        # UTF-16LE paths
+        for m in re.findall(rb"(?:[A-Za-z]\x00:\x00\\\x00)(?:[^\x00]\x00){3,200}", data):
+            s = m.decode("utf-16le", errors="ignore").strip()
+            if s not in paths:
+                paths.append(s)
+    except Exception:
+        pass
+    return paths[:6]
+
+
 def mod_recent_activity(cb, cancel_fn):
     findings = []
+    seen_targets = set()
     count = 0
-    # 1. Recent folder (.lnk names)
-    recent_dir = os.path.join(os.environ.get("APPDATA") or "", r"Microsoft\Windows\Recent")
-    if os.path.isdir(recent_dir):
-        for name in os.listdir(recent_dir):
+    # 1. All Recent folders (.lnk shortcut names + embedded target paths)
+    recent_dirs = []
+    ap = os.path.join(os.environ.get("APPDATA") or "", r"Microsoft\Windows\Recent")
+    up = os.path.join(os.path.expanduser("~"), "Recent")
+    for rd in (ap, up):
+        if rd and os.path.isdir(rd) and os.path.normcase(os.path.realpath(rd)) not in {os.path.normcase(os.path.realpath(x)) for x in recent_dirs}:
+            recent_dirs.append(rd)
+
+    for recent_dir in recent_dirs:
+        try:
+            entries = os.listdir(recent_dir)
+        except OSError:
+            continue
+        for name in entries:
             if cancel_fn():
                 break
             count += 1
-            cb(1, "تحليل النشاط الحديث")
-            hits = match_keywords(name)
-            if any(h in HIGH_RISK_KEYWORDS for h in hits):
-                findings.append({
-                    "severity": "medium",
-                    "code": "RECENT_SUSPICIOUS_ITEM",
-                    "title": f"ملف حديث يحتوي مؤشر مشبوه: {name}",
-                    "description": f"سجل الملفات المفتوحة مؤخراً يشير إلى: {', '.join(hits[:6])}",
-                    "evidence": {"name": name, "source": "Recent", "matchedKeywords": hits},
-                })
+            cb(1, "تحليل النشاط الحديث (Recent)")
+            full_lnk = os.path.join(recent_dir, name)
+            targets = extract_lnk_target_paths(full_lnk) if name.lower().endswith(".lnk") else []
+            combined_text = name + " " + " ".join(targets)
+            hits = match_keywords(combined_text)
+            strong_hits = [h for h in hits if h in HIGH_RISK_KEYWORDS]
+            existing_target = next((t for t in targets if os.path.isfile(t)), None)
+
+            if strong_hits:
+                dedup_key = os.path.normcase(name)
+                if dedup_key not in seen_targets:
+                    seen_targets.add(dedup_key)
+                    findings.append({
+                        "severity": "high",
+                        "code": "RECENT_SUSPICIOUS_ITEM",
+                        "title": f"ملف حديث يحتوي مؤشر غش: {name}",
+                        "description": f"سجل الملفات المفتوحة مؤخراً (Recent) يشير إلى: {', '.join(strong_hits[:6])}",
+                        "evidence": {
+                            "name": name,
+                            "source": "Recent",
+                            "shortcutPath": full_lnk,
+                            "targetPath": existing_target or (targets[0] if targets else None),
+                            "sha256": file_sha256(existing_target) if existing_target else None,
+                            "matchedKeywords": hits,
+                        },
+                    })
+            elif existing_target:
+                ext = os.path.splitext(existing_target.lower())[1]
+                if ext in ARCHIVE_EXTS:
+                    is_enc, enc_reason = is_archive_encrypted(existing_target)
+                    if is_enc:
+                        dedup_key = os.path.normcase(existing_target)
+                        if dedup_key not in seen_targets:
+                            seen_targets.add(dedup_key)
+                            findings.append({
+                                "severity": "high",
+                                "code": "ENCRYPTED_RECENT_ARCHIVE",
+                                "title": f"أرشيف حديث محمي بكلمة مرور: {os.path.basename(existing_target)}",
+                                "description": enc_reason or "ملف مضغوط في سجل Recent محمي بكلمة مرور ولا يمكن فحص محتواه.",
+                                "evidence": {
+                                    "name": name,
+                                    "source": "Recent",
+                                    "targetPath": existing_target,
+                                    "sha256": file_sha256(existing_target),
+                                },
+                            })
     # 2. UserAssist ROT13 decoded executable history
     ua_root = r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist"
     try:
